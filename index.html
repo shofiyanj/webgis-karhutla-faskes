@@ -1,0 +1,260 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Paparan Hotspot Karhutla pada Faskes Sumatera 2026</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+:root{
+  --ink:#1b2a33; --muted:#5d6e78; --line:#d5dde1; --panel:#eef2f3; --bg:#ffffff;
+  --rendah:#e3b93c; --sedang:#e8833a; --tinggi:#a4161a; --accent:#1f5f7a;
+}
+@media (prefers-color-scheme: dark){
+  :root{ --ink:#e6edf0; --muted:#9fb0b9; --line:#33444e; --panel:#18232a; --bg:#10181d; --accent:#6bb8d6; }
+}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{font-family:'Manrope',system-ui,-apple-system,'Segoe UI',sans-serif;color:var(--ink);background:var(--bg);display:flex}
+#side{width:370px;max-width:42vw;height:100%;overflow-y:auto;background:var(--panel);border-right:1px solid var(--line);padding:18px 18px 28px}
+#map{flex:1;height:100%}
+h1{font-size:19px;line-height:1.25;margin:0 0 6px;font-weight:800}
+.sub{font-size:13px;color:var(--muted);margin:0 0 14px;line-height:1.45}
+h2{font-size:13px;margin:18px 0 8px;font-weight:800}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.stat{background:var(--bg);border:1px solid var(--line);border-left-width:5px;padding:8px 10px;border-radius:4px}
+.stat b{display:block;font-size:22px;font-weight:800}
+.stat span{font-size:12px;color:var(--muted)}
+.stat.r{border-left-color:var(--rendah)} .stat.s{border-left-color:var(--sedang)} .stat.t{border-left-color:var(--tinggi)}
+label.chk{display:flex;align-items:center;gap:8px;font-size:13px;margin:5px 0;cursor:pointer}
+input[type=text],select{width:100%;padding:8px 10px;font:inherit;font-size:13px;border:1px solid var(--line);border-radius:4px;background:var(--bg);color:var(--ink)}
+input:focus-visible,select:focus-visible,button:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+.row{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+button{font:inherit;font-size:13px;font-weight:600;padding:9px 12px;border:1px solid var(--accent);background:var(--accent);color:#fff;border-radius:4px;cursor:pointer;width:100%}
+button.ghost{background:transparent;color:var(--accent)}
+.dot{width:11px;height:11px;border-radius:50%;display:inline-block;border:1px solid rgba(0,0,0,.25)}
+ol.rank{margin:0;padding-left:20px;font-size:13px}
+ol.rank li{margin:6px 0;cursor:pointer;line-height:1.35}
+ol.rank li:hover{text-decoration:underline}
+ol.rank small{color:var(--muted);display:block}
+.note{font-size:12px;color:var(--muted);line-height:1.5}
+.note li{margin:4px 0}
+.legend{background:var(--bg);color:var(--ink);padding:10px 12px;border-radius:4px;border:1px solid var(--line);font-size:12px;line-height:1.7}
+#msg{font-size:12px;color:var(--tinggi);margin-top:6px}
+.pop b{font-size:14px}
+.pop table{border-collapse:collapse;margin-top:6px;font-size:12px}
+.pop td{padding:2px 8px 2px 0}
+.badge{display:inline-block;padding:1px 8px;border-radius:10px;color:#fff;font-size:11px;font-weight:600}
+@media (max-width:760px){
+  body{flex-direction:column-reverse}
+  #side{width:100%;max-width:none;height:48%;border-right:0;border-top:1px solid var(--line)}
+  #map{height:52%;flex:none}
+}
+</style>
+</head>
+<body>
+<aside id="side">
+  <h1>Seberapa dekat faskes Sumatera dengan titik api 2026?</h1>
+  <p class="sub">Setiap titik adalah rumah sakit, puskesmas, atau puskesmas pembantu. Warnanya menunjukkan jumlah deteksi hotspot dalam radius 25 km pada Juni sampai Oktober 2026.</p>
+
+  <div class="stats" aria-live="polite">
+    <div class="stat r"><b id="cR">0</b><span>Rendah</span></div>
+    <div class="stat s"><b id="cS">0</b><span>Sedang</span></div>
+    <div class="stat t"><b id="cT">0</b><span>Tinggi</span></div>
+  </div>
+
+  <h2>Cari dan saring</h2>
+  <input type="text" id="q" placeholder="Cari nama faskes atau kabupaten" aria-label="Cari faskes">
+  <div class="row" style="margin-top:8px">
+    <select id="prov" aria-label="Provinsi"><option value="">Semua provinsi</option></select>
+    <select id="bulan" aria-label="Bulan hotspot">
+      <option value="0">Hotspot Jun–Okt</option>
+      <option value="6">Juni</option><option value="7">Juli</option><option value="8">Agustus</option>
+      <option value="9">September</option><option value="10">Oktober</option>
+    </select>
+  </div>
+  <div style="margin-top:8px">
+    <b style="font-size:12px">Jenis faskes</b>
+    <label class="chk"><input type="checkbox" class="jenis" value="Rumah Sakit" checked> Rumah Sakit</label>
+    <label class="chk"><input type="checkbox" class="jenis" value="Puskesmas" checked> Puskesmas</label>
+    <label class="chk"><input type="checkbox" class="jenis" value="Puskesmas Pembantu" checked> Puskesmas Pembantu</label>
+  </div>
+  <div>
+    <b style="font-size:12px">Tingkat paparan</b>
+    <label class="chk"><input type="checkbox" class="kat" value="Rendah" checked><span class="dot" style="background:var(--rendah)"></span> Rendah (0–50)</label>
+    <label class="chk"><input type="checkbox" class="kat" value="Sedang" checked><span class="dot" style="background:var(--sedang)"></span> Sedang (51–500)</label>
+    <label class="chk"><input type="checkbox" class="kat" value="Tinggi" checked><span class="dot" style="background:var(--tinggi)"></span> Tinggi (&gt;500)</label>
+  </div>
+  <label class="chk"><input type="checkbox" id="heatToggle" checked> Tampilkan peta panas hotspot</label>
+
+  <h2>Faskes terdekat dari lokasimu</h2>
+  <button id="locate" class="ghost">Cari 3 faskes terdekat</button>
+  <ol class="rank" id="nearest" style="margin-top:8px"></ol>
+  <div id="msg"></div>
+
+  <h2>10 faskes paling terpapar (sesuai saringan)</h2>
+  <ol class="rank" id="top10"></ol>
+
+  <h2>Catatan data</h2>
+  <ul class="note">
+    <li>Paparan adalah jumlah deteksi hotspot VIIRS (kepercayaan nominal dan tinggi), bukan ukuran asap atau dampak kesehatan.</li>
+    <li>Data faskes dari OpenStreetMap belum lengkap, terutama puskesmas. Hitungan di sini adalah angka minimum.</li>
+    <li>Data Sept–Okt berstatus near real-time dan bisa direvisi NASA.</li>
+  </ul>
+</aside>
+<div id="map" role="application" aria-label="Peta faskes dan hotspot"></div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="https://unpkg.com/leaflet.heat@0.2.0/dist/leaflet-heat.js"></script>
+<script>
+const COLOR = {Rendah:'#e3b93c', Sedang:'#e8833a', Tinggi:'#a4161a'};
+const map = L.map('map', {preferCanvas:true}).setView([-2.3, 104.0], 6);
+L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',
+  {maxZoom:18, attribution:'&copy; OpenStreetMap contributors'}).addTo(map);
+
+const markerLayer = L.layerGroup().addTo(map);
+let items = [];        // {p, lat, lon, marker}
+let hotspots = [];     // [lat, lon, bulan]
+let heat = null;
+let youMarker = null;
+
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const label = p => p.name && String(p.name).trim() ? p.name : `${p.jenis} (nama tidak tercatat), ${p.NAME_2 || ''}`;
+
+// Legenda di peta
+const legend = L.control({position:'bottomright'});
+legend.onAdd = () => {
+  const d = L.DomUtil.create('div','legend');
+  d.innerHTML = '<b>Paparan hotspot 25 km</b><br>' +
+    Object.entries(COLOR).map(([k,c]) => `<span class="dot" style="background:${c}"></span> ${k}`).join('<br>') +
+    '<br><span style="color:var(--muted)">Besar = rumah sakit</span>';
+  return d;
+};
+legend.addTo(map);
+
+function popupHtml(p){
+  return `<div class="pop"><b>${esc(label(p))}</b><br>${esc(p.jenis)} · ${esc(p.NAME_2 || '-')}, ${esc(p.NAME_1 || '-')}
+  <table>
+    <tr><td>Hotspot ≤10 km</td><td><b>${Number(p.n10||0).toLocaleString('id-ID')}</b></td></tr>
+    <tr><td>Hotspot ≤25 km</td><td><b>${Number(p.n25||0).toLocaleString('id-ID')}</b></td></tr>
+    <tr><td>Hotspot ≤50 km</td><td><b>${Number(p.n50||0).toLocaleString('id-ID')}</b></td></tr>
+  </table>
+  <span class="badge" style="background:${COLOR[p.kategori] || '#777'}">Paparan ${esc(p.kategori || '-')}</span></div>`;
+}
+
+function currentFilter(){
+  const jenis = new Set([...document.querySelectorAll('.jenis:checked')].map(e => e.value));
+  const kat = new Set([...document.querySelectorAll('.kat:checked')].map(e => e.value));
+  const prov = $('prov').value;
+  const q = $('q').value.trim().toLowerCase();
+  return it => {
+    const p = it.p;
+    if (!jenis.has(p.jenis) || !kat.has(p.kategori)) return false;
+    if (prov && p.NAME_1 !== prov) return false;
+    if (q && !(`${label(p)} ${p.NAME_2||''}`.toLowerCase().includes(q))) return false;
+    return true;
+  };
+}
+
+function render(){
+  const ok = currentFilter();
+  markerLayer.clearLayers();
+  const shown = items.filter(ok);
+  shown.forEach(it => markerLayer.addLayer(it.marker));
+  const c = {Rendah:0, Sedang:0, Tinggi:0};
+  shown.forEach(it => { if (c[it.p.kategori] !== undefined) c[it.p.kategori]++; });
+  $('cR').textContent = c.Rendah; $('cS').textContent = c.Sedang; $('cT').textContent = c.Tinggi;
+
+  const top = [...shown].sort((a,b) => (b.p.n25||0) - (a.p.n25||0)).slice(0,10);
+  $('top10').innerHTML = top.map((it,i) =>
+    `<li data-i="${items.indexOf(it)}">${esc(label(it.p))}<small>${esc(it.p.NAME_2||'')}, ${esc(it.p.NAME_1||'')} · ${Number(it.p.n25||0).toLocaleString('id-ID')} hotspot</small></li>`).join('')
+    || '<li style="list-style:none;color:var(--muted)">Tidak ada faskes yang cocok.</li>';
+}
+
+function focusItem(i){
+  const it = items[i]; if (!it) return;
+  if (!markerLayer.hasLayer(it.marker)) markerLayer.addLayer(it.marker);
+  map.flyTo([it.lat, it.lon], 11);
+  it.marker.openPopup();
+}
+$('top10').addEventListener('click', e => { const li = e.target.closest('li[data-i]'); if (li) focusItem(+li.dataset.i); });
+$('nearest').addEventListener('click', e => { const li = e.target.closest('li[data-i]'); if (li) focusItem(+li.dataset.i); });
+
+function drawHeat(){
+  if (heat){ map.removeLayer(heat); heat = null; }
+  if (!$('heatToggle').checked || !hotspots.length) return;
+  const m = +$('bulan').value;
+  const pts = hotspots.filter(h => m === 0 || h[2] === m).map(h => [h[0], h[1], 0.5]);
+  heat = L.heatLayer(pts, {radius:9, blur:14, minOpacity:0.25, max:1.0,
+    gradient:{0.2:'#ffe28a', 0.5:'#f2994a', 0.8:'#d6452b', 1.0:'#7a0c10'}}).addTo(map);
+}
+
+function parseCsv(text){
+  const lines = text.trim().split(/\r?\n/);
+  const head = lines.shift().split(',').map(h => h.replace(/"/g,'').trim().toLowerCase());
+  const iLat = head.indexOf('latitude'), iLon = head.indexOf('longitude'), iB = head.indexOf('bulan');
+  const out = [];
+  for (const ln of lines){
+    const c = ln.split(',');
+    const lat = parseFloat(c[iLat]), lon = parseFloat(c[iLon]), b = parseInt(c[iB]);
+    if (isFinite(lat) && isFinite(lon)) out.push([lat, lon, b]);
+  }
+  return out;
+}
+
+function haversine(a,b,c,d){
+  const R = 6371, rad = x => x*Math.PI/180;
+  const dLat = rad(c-a), dLon = rad(d-b);
+  const h = Math.sin(dLat/2)**2 + Math.cos(rad(a))*Math.cos(rad(c))*Math.sin(dLon/2)**2;
+  return 2*R*Math.asin(Math.sqrt(h));
+}
+
+$('locate').addEventListener('click', () => {
+  $('msg').textContent = '';
+  if (!navigator.geolocation){ $('msg').textContent = 'Peramban tidak mendukung lokasi.'; return; }
+  navigator.geolocation.getCurrentPosition(pos => {
+    const {latitude:la, longitude:lo} = pos.coords;
+    if (youMarker) map.removeLayer(youMarker);
+    youMarker = L.marker([la, lo]).addTo(map).bindPopup('Lokasimu');
+    const ok = currentFilter();
+    const near = items.map((it,i) => ({i, it, d:haversine(la,lo,it.lat,it.lon)})).filter(x => ok(x.it))
+      .sort((a,b) => a.d-b.d).slice(0,3);
+    $('nearest').innerHTML = near.map(x =>
+      `<li data-i="${x.i}">${esc(label(x.it.p))}<small>${x.d.toFixed(1)} km · paparan ${esc(x.it.p.kategori)}</small></li>`).join('');
+    if (near.length) map.flyTo([la, lo], 10);
+  }, () => { $('msg').textContent = 'Lokasi tidak bisa diakses. Izinkan akses lokasi di peramban, dan buka halaman lewat https atau localhost.'; });
+});
+
+['q','prov'].forEach(id => $(id).addEventListener('input', render));
+document.querySelectorAll('.jenis,.kat').forEach(e => e.addEventListener('change', render));
+$('bulan').addEventListener('change', drawHeat);
+$('heatToggle').addEventListener('change', drawHeat);
+
+// Muat data
+fetch('faskes.geojson').then(r => { if(!r.ok) throw new Error('faskes.geojson tidak ditemukan'); return r.json(); })
+.then(gj => {
+  const provs = new Set();
+  gj.features.forEach(f => {
+    if (!f.geometry || f.geometry.type !== 'Point') return;
+    const [lon, lat] = f.geometry.coordinates, p = f.properties || {};
+    const size = p.jenis === 'Rumah Sakit' ? 8 : 5;
+    const m = L.circleMarker([lat, lon], {radius:size, color:'#1b2a33', weight:1,
+      fillColor: COLOR[p.kategori] || '#777', fillOpacity:0.9}).bindPopup(popupHtml(p));
+    items.push({p, lat, lon, marker:m});
+    if (p.NAME_1) provs.add(p.NAME_1);
+  });
+  [...provs].sort().forEach(n => { const o = document.createElement('option'); o.value = o.textContent = n; $('prov').appendChild(o); });
+  render();
+}).catch(err => {
+  $('msg').textContent = 'Gagal memuat faskes.geojson. Buka lewat server lokal (misalnya Live Server) atau GitHub Pages, bukan klik dua kali file.';
+  console.error(err);
+});
+
+fetch('hotspot.csv').then(r => { if(!r.ok) throw new Error('hotspot.csv tidak ditemukan'); return r.text(); })
+.then(t => { hotspots = parseCsv(t); drawHeat(); })
+.catch(err => { console.warn(err); });
+</script>
+</body>
+</html>
